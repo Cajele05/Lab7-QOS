@@ -37,45 +37,32 @@ topology:
 
         - ip route add 10.99.0.0/24 via 198.51.100.1
         - sysctl -w net.ipv4.ip_forward=1
-
+        
         - iptables -t mangle -A PREROUTING -i eth1 -p udp --dport 5060 -j DSCP --set-dscp 46
         - iptables -t mangle -A PREROUTING -i eth2 -p udp --dport 5060 -j DSCP --set-dscp 46
-
         - iptables -t mangle -A PREROUTING -i eth1 -p tcp --dport 8443 -j DSCP --set-dscp 34
         - iptables -t mangle -A PREROUTING -i eth2 -p tcp --dport 8443 -j DSCP --set-dscp 34
-
         - iptables -t mangle -A PREROUTING -i eth1 -p tcp --dport 8080 -j DSCP --set-dscp 18
         - iptables -t mangle -A PREROUTING -i eth2 -p tcp --dport 8080 -j DSCP --set-dscp 18
-
         - iptables -t mangle -A PREROUTING -i eth1 -p tcp --dport 5201 -j DSCP --set-dscp 0
         - iptables -t mangle -A PREROUTING -i eth2 -p tcp --dport 5201 -j DSCP --set-dscp 0
-
-    
+       
         - "tc qdisc add dev eth3 root handle 1: htb default 40"
+       
         - "tc class add dev eth3 parent 1: classid 1:1 htb rate 12mbit ceil 12mbit"
-
-  
         - "tc class add dev eth3 parent 1:1 classid 1:10 htb rate 3mbit ceil 5mbit prio 1"
         - "tc class add dev eth3 parent 1:1 classid 1:20 htb rate 4mbit ceil 12mbit prio 2"
         - "tc class add dev eth3 parent 1:1 classid 1:30 htb rate 2mbit ceil 12mbit prio 3"
         - "tc class add dev eth3 parent 1:1 classid 1:40 htb rate 1mbit ceil 12mbit prio 4"
-
-
+       
         - "tc qdisc add dev eth3 parent 1:10 handle 10: fq_codel"
         - "tc qdisc add dev eth3 parent 1:20 handle 20: fq_codel"
         - "tc qdisc add dev eth3 parent 1:30 handle 30: fq_codel"
         - "tc qdisc add dev eth3 parent 1:40 handle 40: fq_codel"
-
-
+       
         - "tc filter add dev eth3 protocol ip parent 1: prio 1 u32 match ip tos 0xb8 0xfc flowid 1:10"
-
-
         - "tc filter add dev eth3 protocol ip parent 1: prio 2 u32 match ip tos 0x88 0xfc flowid 1:20"
-
-
         - "tc filter add dev eth3 protocol ip parent 1: prio 3 u32 match ip tos 0x48 0xfc flowid 1:30"
-
-
         - "tc filter add dev eth3 protocol ip parent 1: prio 4 u32 match ip tos 0x00 0xfc flowid 1:40"
 
     wan-core:
@@ -100,18 +87,14 @@ topology:
       image: alpine:latest
       exec:
         - apk add --no-cache iperf3 python3 tcpdump iproute2
-
         - ip addr add 10.99.0.100/24 dev eth1
         - ip link set eth1 up
-        - ip route add default via 10.99.0.1
+        - ip route replace default via 10.99.0.1
+        - iperf3 -s -p 5060 -D
+        - iperf3 -s -p 8443 -D
+        - iperf3 -s -p 5201 -D
+        - sh -c 'echo "{\"dc\":\"dc-server\",\"qos\":\"verified\"}" > /tmp/erp.json && python3 -m http.server 8080 --bind 0.0.0.0 -d /tmp >/tmp/http.log 2>&1 &'
 
-        # iperf3 listeners
-        - nohup iperf3 -s -p 5060 >/tmp/5060.log 2>&1 &
-        - nohup iperf3 -s -p 8443 >/tmp/8443.log 2>&1 &
-        - nohup iperf3 -s -p 5201 >/tmp/5201.log 2>&1 &
-
-        # HTTP API
-        - sh -c 'echo "{\"dc\":\"dc-server\",\"qos\":\"verified\"}" > /tmp/erp.json && nohup python3 -m http.server 8080 --bind 0.0.0.0 -d /tmp >/tmp/http.log 2>&1 &'
 
   links:
     - endpoints: ["voice-host:eth1", "wan-edge:eth1"]
